@@ -899,3 +899,72 @@ button.link-like {
 .bulk-status.failed {
   color: var(--danger);
 }
+
+/* ---- History page ---- */
+.history-entry {
+  padding: 12px 14px;
+}
+.history-entry.removed {
+  opacity: 0.6;
+}
+.history-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.history-badge {
+  font-size: 0.75rem;
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 2px 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  white-space: nowrap;
+}
+.history-badge.bulk,
+.history-badge.add {
+  color: var(--ok, #1a7f37);
+}
+.history-badge.delete {
+  color: var(--danger);
+}
+.history-confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--danger);
+  border-radius: 6px;
+}
+.history-confirm span {
+  flex: 1 1 300px;
+}
+.history-body {
+  margin-top: 10px;
+}
+.history-items {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.history-items th,
+.history-items td {
+  text-align: left;
+  vertical-align: top;
+  padding: 4px 8px;
+  border-top: 1px solid var(--border);
+}
+.history-items tr.removed td {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.history-items tr.removed td:last-child {
+  text-decoration: none;
+}
+.history-val {
+  word-break: break-word;
+  max-width: 420px;
+}

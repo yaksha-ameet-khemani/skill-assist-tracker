@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { cellRef, Message } from '../components/common'
 import { useColumnWidths } from '../components/columns'
 import { EditContent } from '../components/EditContent'
@@ -363,6 +363,9 @@ export function Tracker() {
           <p className="muted">Each piece of content we created and the TOC topics it is based on.</p>
         </div>
         <div className="form-row">
+          <Link className="button" to="/history" title="Every add, bulk upload, edit and delete; undo an upload">
+            History
+          </Link>
           <button onClick={() => setBulk(true)} title="Add many content items from an Excel file">
             Bulk Upload
           </button>

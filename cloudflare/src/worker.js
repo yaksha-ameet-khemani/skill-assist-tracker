@@ -17,6 +17,8 @@ const TABLES = {
   contents: ['id', 'client_id', 'track_id', 'content_type', 'sequence_label', 'name', 'delivery_date', 'notes', 'extra',
              'created_by', 'created_at', 'updated_at'],
   content_toc_links: ['content_id', 'toc_row_id', 'created_at'],
+  // History page (history_schema.sql): every add / bulk upload / edit / delete made in the portal.
+  history: ['id', 'action', 'source', 'summary', 'content_ids', 'topic_ids', 'details', 'created_at', 'removed_at'],
 }
 const VIEWS = {
   v_contents: ['id', 'client_id', 'client_name', 'track_id', 'track_name', 'content_type', 'type_order', 'sequence_label', 'name',
@@ -32,7 +34,7 @@ const VIEWS = {
                      'text_hash', 'analyzed_at'],
 }
 // Columns holding JSON text in D1, returned to the website as objects.
-const JSON_COLS = new Set(['extra', 'data', 'columns', 'topics', 'contents', 'files', 'result'])
+const JSON_COLS = new Set(['extra', 'data', 'columns', 'topics', 'contents', 'files', 'result', 'content_ids', 'topic_ids', 'details'])
 // Upsert targets as the website names them -> the matching unique index in schema.sql.
 const CONFLICT = {
   'contents:client_id,track_id,content_type,sequence_label,name':

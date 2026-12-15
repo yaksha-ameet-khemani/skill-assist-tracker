@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Message } from './common'
 import { FORMATS, readBulkFile, type BulkItem, type BulkTopic } from '../lib/bulkFormats'
+import { logHistory, type HistoryItem } from '../lib/history'
 import { fetchAll, findOrCreateClient, findOrCreateTrack, must, supabase, type ContentType } from '../lib/supabase'
 
 /**
@@ -116,6 +117,9 @@ export function BulkUpload({ onClose, onSaved }: { onClose: () => void; onSaved:
     const next = [...rows]
     // Per client: its hand-written topic list and the topics already in it.
     const lists = new Map<number, { file: TopicFile; topics: TopicRow[]; lastRow: number }>()
+    // For the History entry: the items saved and the topics this upload created.
+    const saved: HistoryItem[] = []
+    const createdTopics: number[] = []
     for (let i = 0; i < next.length; i++) {
       const it = next[i]
       if (it.status.kind !== 'new') continue
@@ -150,7 +154,7 @@ export function BulkUpload({ onClose, onSaved }: { onClose: () => void; onSaved:
             .select('id')
             .single(),
         ).id
-        const topicIds = await topicRows(client, it.topics, lists)
+        const topicIds = await topicRows(client, it.topics, lists, createdTopics)
         if (topicIds.length)
           must(
             await supabase
@@ -159,6 +163,7 @@ export function BulkUpload({ onClose, onSaved }: { onClose: () => void; onSaved:
               .select('content_id'),
           )
         ids.push(id)
+        saved.push({ id, name: it.name, client: client.name, track: track.name, type: it.typeName, day: it.day || null })
         next[i] = {
           ...it,
           status: { kind: 'saved', text: `Saved with ${topicIds.length} topic${topicIds.length === 1 ? '' : 's'}` },
@@ -180,7 +185,17 @@ export function BulkUpload({ onClose, onSaved }: { onClose: () => void; onSaved:
     setProgress('')
     setBusy(false)
     setDone(true)
-    if (ids.length) onSaved(ids)
+    if (ids.length) {
+      await logHistory({
+        action: 'bulk',
+        source: `Bulk Upload · ${format.name} · ${file?.name ?? ''}`,
+        summary: `${ids.length} item${ids.length === 1 ? '' : 's'} added (${[...new Set(saved.map((x) => x.client))].join(', ')})`,
+        content_ids: ids,
+        topic_ids: createdTopics,
+        details: { items: saved },
+      })
+      onSaved(ids)
+    }
   }
 
   return (
@@ -336,6 +351,8 @@ async function topicRows(
   client: { id: number; name: string },
   topics: BulkTopic[],
   lists: Map<number, { file: TopicFile; topics: TopicRow[]; lastRow: number }>,
+  /** Ids of topics made here are added to this list (History undoes them with the upload). */
+  created: number[],
 ): Promise<number[]> {
   if (!topics.length) return []
   let list = lists.get(client.id)
@@ -406,6 +423,7 @@ async function topicRows(
         .single(),
     )
     list.topics.push(made)
+    created.push(made.id)
     ids.push(made.id)
   }
   return ids

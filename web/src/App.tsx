@@ -6,6 +6,7 @@ import { ContentDetail } from './pages/ContentDetail'
 import { ContentImport } from './pages/ContentImport'
 import { Contents } from './pages/Contents'
 import { FindSimilar } from './pages/FindSimilar'
+import { History } from './pages/History'
 import { TocUpload } from './pages/TocUpload'
 import { Topics } from './pages/Topics'
 import { Tools } from './pages/Tools'
@@ -31,6 +32,7 @@ export default function App() {
       <main>
         <Routes>
           <Route path="/" element={<Tracker />} />
+          <Route path="/history" element={<History />} />
           <Route path="/similar" element={<FindSimilar />} />
           {/* Parked tools, reachable from "More tools" */}
           <Route path="/tools" element={<Tools />} />

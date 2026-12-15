@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ComboInput } from './common'
+import { logHistory, type HistoryChange } from '../lib/history'
 import { fetchAll, findOrCreateClient, findOrCreateTrack, must, supabase, type ContentRow, type ContentType } from '../lib/supabase'
 
 /** Optional per-item fields shown as extra home-page columns (stored in contents.extra). Week has its own checkbox. */
@@ -237,11 +238,55 @@ export function EditContent({
       const now = linked.map((t) => swap.get(t) ?? t)
       // Topics: add / remove links as ticked.
       const before = new Set(content?.topics.map((t) => t.toc_row_id) ?? [])
-      const add = [...now.filter((t) => !before.has(t)), ...(await createPending(client, newTopics))]
+      const createdTopics = await createPending(client, newTopics)
+      const add = [...now.filter((t) => !before.has(t)), ...createdTopics]
       const remove = [...before].filter((t) => !now.includes(t))
       if (add.length)
         must(await supabase.from('content_toc_links').insert(add.map((toc_row_id) => ({ content_id: id, toc_row_id }))).select('content_id'))
       if (remove.length) must(await supabase.from('content_toc_links').delete().eq('content_id', id).in('toc_row_id', remove).select('content_id'))
+      // History: what was added, or which fields changed.
+      const item = { id, name: fields.name, client: client.name, track: track.name, type: fields.content_type, day: fields.sequence_label }
+      const topicName = (t: number) => byId.get(t)?.topic ?? content?.topics.find((x) => x.toc_row_id === t)?.topic ?? `#${t}`
+      if (!content)
+        await logHistory({
+          action: 'add',
+          source: '+ Add content',
+          summary: `Added “${item.name}” (${item.client} · ${item.track})`,
+          content_ids: [id],
+          topic_ids: [...createdTopics, ...swap.values()],
+          details: { items: [item] },
+        })
+      else {
+        const was = (k: string) => String((k === 'doc' || k === 'solution' ? links0[k] : '') ?? '')
+        const pairs: [string, string, string][] = [
+          ['Track', content.track_name ?? '', track.name],
+          ['CSM', content.csm ?? '', csm ?? ''],
+          ['Type', content.content_type, fields.content_type],
+          ['Day', content.sequence_label ?? '', fields.sequence_label ?? ''],
+          ['Name', content.name, fields.name],
+          ['Date', content.delivery_date ?? '', fields.delivery_date ?? ''],
+          ['Notes', content.notes ?? '', fields.notes ?? ''],
+          ['Doc link', was('doc'), doc],
+          ['Solution link', was('solution'), sol],
+          ['Week', str(x.week), str(extra.week)],
+          ['Skill', str(x.skill), str(extra.skill)],
+          ['Sub-skill', str(x.sub_skill), str(extra.sub_skill)],
+          ...EXTRA_FIELDS.map(([k, label]) => [label, str(x[k]), str(extra[k])] as [string, string, string]),
+        ]
+        const changes: HistoryChange[] = pairs.filter(([, a, b]) => a !== b).map(([field, from, to]) => ({ field, from, to }))
+        const added = [...now.filter((t) => !before.has(t)).map(topicName), ...newTopics.map((t) => t.topic)]
+        if (added.length) changes.push({ field: 'Topics added', from: '', to: added.join('; ') })
+        if (remove.length) changes.push({ field: 'Topics removed', from: remove.map(topicName).join('; '), to: '' })
+        if (allEdits.size) changes.push({ field: 'Topics changed', from: '', to: [...allEdits.values()].map((t) => t.topic).join('; ') })
+        if (changes.length)
+          await logHistory({
+            action: 'edit',
+            source: 'Edit popup',
+            summary: `Edited “${item.name}”: ${changes.map((c) => c.field).join(', ')}`,
+            content_ids: [id],
+            details: { items: [item], changes },
+          })
+      }
       if (!chosenClient) setClients((c) => [...c, client])
       setPending([])
       setEdits(new Map())
@@ -392,6 +437,29 @@ export function EditContent({
     setBusy(true)
     try {
       must(await supabase.from('contents').delete().eq('id', content.id).select('id'))
+      const doc = links0.doc ?? ''
+      await logHistory({
+        action: 'delete',
+        source: 'Edit popup',
+        summary: `Deleted “${content.name}” (${content.client_name} · ${content.track_name ?? '—'})`,
+        content_ids: [content.id],
+        details: {
+          items: [
+            {
+              id: content.id,
+              name: content.name,
+              client: content.client_name,
+              track: content.track_name ?? '',
+              type: content.content_type,
+              day: content.sequence_label,
+            },
+          ],
+          changes: [
+            { field: 'Topics', from: content.topics.map((t) => t.topic).join('; '), to: '' },
+            ...(doc ? [{ field: 'Doc link', from: doc, to: '' }] : []),
+          ],
+        },
+      })
       onDeleted(content.id)
     } catch (e) {
       setError((e as Error).message)
