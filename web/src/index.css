@@ -874,3 +874,28 @@ button.link-like {
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* ---- "Bulk Upload" popup (home page) ---- */
+.bulk-panel {
+  width: min(1200px, 100%);
+}
+.bulk-table td {
+  vertical-align: top;
+}
+.bulk-topic + .bulk-topic {
+  margin-top: 6px;
+}
+.bulk-topic ul {
+  margin: 2px 0 0;
+}
+.bulk-status.new,
+.bulk-status.saved {
+  color: var(--ok, #1a7f37);
+}
+.bulk-status.exists {
+  color: var(--muted);
+}
+.bulk-status.error,
+.bulk-status.failed {
+  color: var(--danger);
+}

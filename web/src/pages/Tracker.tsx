@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { cellRef, Message } from '../components/common'
 import { useColumnWidths } from '../components/columns'
 import { EditContent } from '../components/EditContent'
+import { BulkUpload } from '../components/BulkUpload'
 import { GROUP_KEY, SUBTOPIC_KEY } from '../lib/similar'
 import { fetchAll, must, supabase, type ContentRow, type LinkedTopic } from '../lib/supabase'
 
@@ -233,6 +234,8 @@ export function Tracker() {
   const [open, setOpen] = useState<ContentRow | null>(null)
   // The item open in the edit popup, or 'new' for "+ Add content".
   const [editing, setEditing] = useState<ContentRow | 'new' | null>(null)
+  // "Bulk Upload" popup (components/BulkUpload.tsx).
+  const [bulk, setBulk] = useState(false)
 
   // Filters live in the URL so a filtered view survives a refresh and can be shared.
   const [params, setParams] = useSearchParams()
@@ -359,9 +362,14 @@ export function Tracker() {
           <h1>Content tracker</h1>
           <p className="muted">Each piece of content we created and the TOC topics it is based on.</p>
         </div>
-        <button className="primary" onClick={() => setEditing('new')} title="Add a new content item">
-          + Add content
-        </button>
+        <div className="form-row">
+          <button onClick={() => setBulk(true)} title="Add many content items from an Excel file">
+            Bulk Upload
+          </button>
+          <button className="primary" onClick={() => setEditing('new')} title="Add a new content item">
+            + Add content
+          </button>
+        </div>
       </header>
 
       <Message kind="error">{error}</Message>
@@ -519,6 +527,16 @@ export function Tracker() {
       )}
 
       {open && <TopicsPanel content={open} onClose={() => setOpen(null)} />}
+      {bulk && (
+        <BulkUpload
+          onClose={() => setBulk(false)}
+          onSaved={async (ids) => {
+            // Re-read the new items (track, CSM and topics come from the view).
+            const fresh: ContentRow[] = must(await supabase.from('v_contents').select('*').in('id', ids))
+            setRows((all) => all && sortRows([...all.filter((x) => !ids.includes(x.id)), ...fresh]))
+          }}
+        />
+      )}
       {editing && (
         <EditContent
           content={editing === 'new' ? undefined : editing}
