@@ -53,7 +53,7 @@ type Detail = {
   last_problem?: string
   model?: string
 }
-class AnalyzeError extends Error {
+export class AnalyzeError extends Error {
   code: string
   status: number | null
   detail: Detail | null
@@ -64,7 +64,7 @@ class AnalyzeError extends Error {
     this.detail = detail
   }
 }
-type Failure = { item: string; error: AnalyzeError; done: number; total: number }
+export type Failure = { item: string; error: AnalyzeError; done: number; total: number }
 
 async function analyzeOne(id: number): Promise<Analysis> {
   let res: Response
@@ -166,7 +166,7 @@ function explain(e: AnalyzeError): { title: string; why: string; todo: string } 
   }
 }
 
-function ErrorPopup({ failure, onClose }: { failure: Failure; onClose: () => void }) {
+export function ErrorPopup({ failure, onClose }: { failure: Failure; onClose: () => void }) {
   const { error: e, item, done, total } = failure
   const { title, why, todo } = explain(e)
   const d = e.detail
@@ -248,6 +248,117 @@ function ErrorPopup({ failure, onClose }: { failure: Failure; onClose: () => voi
 }
 
 const Band = ({ band }: { band?: string }) => (band ? <span className={`qband q-${band.toLowerCase()}`}>{band}</span> : null)
+
+const BANDS = ['Excellent', 'Good', 'Fair', 'Poor']
+type ClientTally = { id: number; name: string; items: number; linked: number; graded: number; bands: Record<string, number> }
+
+/** All-clients summary (2026-12-17): how many items are graded, overall and per client, with the band split. */
+function Summary({ clients, onPick }: { clients: { id: number; name: string }[]; onPick: (id: number) => void }) {
+  const [rows, setRows] = useState<ClientTally[] | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    if (!clients.length) return
+    Promise.all([
+      fetchAll<{ id: number; client_id: number; extra: unknown }>(() => supabase.from('v_contents').select('id,client_id,extra').order('id')),
+      fetchAll<{ content_id: number; quality_band: string }>(() =>
+        supabase.from('content_analysis').select('content_id,quality_band').order('content_id'),
+      ),
+    ])
+      .then(([items, graded]) => {
+        const band = new Map(graded.map((g) => [g.content_id, g.quality_band]))
+        const by = new Map<number, ClientTally>(
+          clients.map((c) => [c.id, { id: c.id, name: c.name, items: 0, linked: 0, graded: 0, bands: {} }]),
+        )
+        for (const i of items) {
+          const t = by.get(i.client_id)
+          if (!t) continue
+          t.items++
+          if (links(i as unknown as ContentRow).doc) t.linked++
+          const b = band.get(i.id)
+          if (b) {
+            t.graded++
+            t.bands[b] = (t.bands[b] ?? 0) + 1
+          }
+        }
+        setRows([...by.values()].sort((a, b) => b.graded - a.graded || abc(a.name, b.name)))
+      })
+      .catch((e) => setError((e as Error).message))
+  }, [clients])
+
+  if (error) return <Message kind="error">{error}</Message>
+  if (!rows) return <p className="muted small">Loading summary…</p>
+  const total = rows.reduce(
+    (t, r) => {
+      t.items += r.items
+      t.linked += r.linked
+      t.graded += r.graded
+      for (const b of BANDS) t.bands[b] = (t.bands[b] ?? 0) + (r.bands[b] ?? 0)
+      return t
+    },
+    { items: 0, linked: 0, graded: 0, bands: {} as Record<string, number> },
+  )
+  const cells = (r: { items: number; linked: number; graded: number; bands: Record<string, number> }) => (
+    <>
+      <td className="num">{r.items}</td>
+      <td className="num">{r.linked}</td>
+      <td className="num">
+        <strong>{r.graded}</strong>
+      </td>
+      {BANDS.map((b) => (
+        <td key={b} className="num">
+          {r.bands[b] || <span className="muted">–</span>}
+        </td>
+      ))}
+    </>
+  )
+  return (
+    <section className="stack">
+      <p>
+        <strong>{total.graded}</strong> of {total.items} items graded across all clients ({total.linked} have a Doc link)
+        {' · '}
+        {BANDS.map((b, k) => (
+          <Fragment key={b}>
+            {k ? ', ' : ''}
+            {total.bands[b] ?? 0} <Band band={b} />
+          </Fragment>
+        ))}
+      </p>
+      <table className="data analyze-summary">
+        <thead>
+          <tr>
+            <th>Client</th>
+            <th className="num">Items</th>
+            <th className="num">With Doc link</th>
+            <th className="num">Graded</th>
+            {BANDS.map((b) => (
+              <th key={b} className="num">
+                {b}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id}>
+              <td>
+                <button className="linklike" onClick={() => onPick(r.id)}>
+                  {r.name}
+                </button>
+              </td>
+              {cells(r)}
+            </tr>
+          ))}
+          <tr className="total">
+            <td>
+              <strong>Total</strong>
+            </td>
+            {cells(total)}
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  )
+}
 
 export function Analyze() {
   const { clients } = useLookups()
@@ -354,8 +465,8 @@ export function Analyze() {
       </header>
       {available === false && (
         <Message kind="info">
-          Analysing works only on the local copy (<code>npx wrangler dev</code> + <code>npm run dev</code>, with
-          GEMINI_API_KEY in cloudflare/.dev.vars). Pushed results are shown below.
+          This page shows the quality grades only. Grading is done on the team's own computer and the finished grades
+          are copied here.
         </Message>
       )}
       <div className="analyze-bar">
@@ -372,13 +483,14 @@ export function Analyze() {
         </label>
         {clientId && (
           <span className="muted small">
-            {items.length} items · {counts.linked} with a Doc link · {counts.fetched} fetched
-            {counts.failed ? ` · ${counts.failed} could not be fetched` : ''} · {counts.analyzed} analysed
+            {items.length} items · {counts.linked} with a Doc link
+            {available && ` · ${counts.fetched} fetched`}
+            {available && counts.failed ? ` · ${counts.failed} could not be fetched` : ''} · {counts.analyzed} analysed
           </span>
         )}
       </div>
 
-      {client && counts.toFetch > 0 && (
+      {client && available && counts.toFetch > 0 && (
         <Message kind="info">
           {counts.toFetch} linked item(s) not fetched yet. Fetch the next 10 in a terminal (in skill-assist-portal/), then
           reload this page: <code>python3 scripts/analyze/fetch_content.py "{client.name}"</code>
@@ -410,6 +522,7 @@ export function Analyze() {
           {!running && !next.length && items.length > 0 && <span className="muted small">Nothing fetched is waiting to be analysed.</span>}
         </div>
       )}
+      {!clientId && <Summary clients={clients} onPick={setClientId} />}
       <Message kind="error">{error}</Message>
       {failure && <ErrorPopup failure={failure} onClose={() => setFailure(null)} />}
 
@@ -420,7 +533,7 @@ export function Analyze() {
               <th>Track</th>
               <th>Type</th>
               <th>Name</th>
-              <th>Content</th>
+              {available && <th>Content</th>}
               <th>Quality</th>
               <th />
             </tr>
@@ -447,7 +560,7 @@ export function Analyze() {
                         i.name
                       )}
                     </td>
-                    <td className="small">
+                    {available && <td className="small">
                       {!links(i as ContentRow).doc ? (
                         <span className="muted">no link</span>
                       ) : !t ? (
@@ -461,7 +574,7 @@ export function Analyze() {
                           ✓ {t.files.filter((f) => f.chars).map((f) => f.role).join(', ')}
                         </span>
                       )}
-                    </td>
+                    </td>}
                     <td className="nowrap">
                       <Band band={a?.quality_band} />
                       {a && <span className="muted small"> {a.confidence} conf.</span>}
@@ -478,7 +591,7 @@ export function Analyze() {
                   </tr>
                   {open === i.id && a && (
                     <tr className="detail">
-                      <td colSpan={6}>
+                      <td colSpan={available ? 6 : 5}>
                         <Detail a={a} />
                       </td>
                     </tr>

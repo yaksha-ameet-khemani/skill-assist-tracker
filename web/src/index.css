@@ -968,3 +968,16 @@ button.link-like {
   word-break: break-word;
   max-width: 420px;
 }
+
+/* Analyze page: all-clients summary (2026-12-17) */
+table.data th.num,
+table.data td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+table.analyze-summary {
+  max-width: 900px;
+}
+table.analyze-summary tr.total td {
+  border-top: 2px solid var(--border, #ccc);
+}
