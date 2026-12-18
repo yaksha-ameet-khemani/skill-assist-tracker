@@ -11,6 +11,7 @@ import { TocUpload } from './pages/TocUpload'
 import { Topics } from './pages/Topics'
 import { Tools } from './pages/Tools'
 import { Tracker } from './pages/Tracker'
+import { Report } from './pages/Report'
 
 // Cloudflare version (2026-10-05): anyone with the link can view; saving needs the team passcode (🔒, top right).
 export default function App() {
@@ -23,6 +24,9 @@ export default function App() {
         <Link to="/similar" title="Paste a new request's topics and see which existing content matches">
           Find similar
         </Link>
+        <Link to="/report" title="Hands-on content delivered per client and type: any dates, and week by week">
+          Report
+        </Link>
         <span className="spacer" />
         <Link to="/tools" className="small muted">
           More tools
@@ -33,6 +37,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Tracker />} />
           <Route path="/history" element={<History />} />
+          <Route path="/report" element={<Report />} />
           <Route path="/similar" element={<FindSimilar />} />
           {/* Parked tools, reachable from "More tools" */}
           <Route path="/tools" element={<Tools />} />
