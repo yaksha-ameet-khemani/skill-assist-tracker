@@ -90,7 +90,10 @@ function where(cols, filters, params) {
     } else if (f.op === 'is') {
       parts.push(`${c} is null`)
     } else if (f.op === 'ilike') {
-      parts.push(`${c} like ? escape '\\'`); params.push(String(f.value))
+      // D1 rejects LIKE patterns over 50 bytes; a pattern without wildcards is an exact, case-insensitive match.
+      const pat = String(f.value)
+      if (!/(^|[^\\])[%_]/.test(pat)) { parts.push(`${c} = ? collate nocase`); params.push(pat.replace(/\\(.)/g, '$1')) }
+      else { parts.push(`${c} like ? escape '\\'`); params.push(pat) }
     } else if (f.op === 'in') {
       const vals = Array.isArray(f.value) ? f.value : []
       if (!vals.length) { parts.push('0'); continue }
