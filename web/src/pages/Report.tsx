@@ -6,8 +6,13 @@ import { fetchAll, must, supabase } from '../lib/supabase'
  * Report page (2026-12-18): hands-on content delivered per client, split by type (Daily Assignment, Milestone
  * Assessment, Capstone, …), by delivery date. On top: one table for any From / To dates (empty From = from the start);
  * below: one table per week (Monday–Sunday), newest first. Each table shows only the types it has.
+ * Daily Assignment is shown as Assignment and Milestone Assessment as Assessment.
  * Platform is always Skill Assist: T1 work is not in the tracker.
  */
+
+/** Report-only merge: Daily Assignment counts as Assignment, Milestone Assessment as Assessment (tracker keeps both). */
+const MERGE: Record<string, string> = { 'Daily Assignment': 'Assignment', 'Milestone Assessment': 'Assessment' }
+const merged = (t: string) => MERGE[t] ?? t
 
 type Row = { client_id: number; content_type: string; delivery_date: string | null }
 type Line = { name: string; total: number; byType: Map<string, number> }
@@ -38,11 +43,11 @@ export function Report() {
       const clients = must(await supabase.from('clients').select('id,name')) as { id: number; name: string }[]
       const types = must(await supabase.from('content_types').select('name,sort_order').order('sort_order')) as { name: string }[]
       setNames(new Map(clients.map((c) => [c.id, c.name])))
-      setTypeOrder(types.map((t) => t.name))
+      setTypeOrder([...new Set(types.map((t) => merged(t.name)))])
       setRows(
-        (await fetchAll<Row>(() => supabase.from('contents').select('client_id,content_type,delivery_date').order('id'))).filter(
-          (r) => r.delivery_date,
-        ),
+        (await fetchAll<Row>(() => supabase.from('contents').select('client_id,content_type,delivery_date').order('id')))
+          .filter((r) => r.delivery_date)
+          .map((r) => ({ ...r, content_type: merged(r.content_type) })),
       )
     })().catch((e) => setError(e.message))
   }, [])
