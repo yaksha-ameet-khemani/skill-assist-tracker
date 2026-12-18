@@ -38,6 +38,7 @@ export function Report() {
   const [count, setCount] = useState(8)
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
+  const [client, setClient] = useState<number | ''>('')
 
   useEffect(() => {
     ;(async () => {
@@ -55,24 +56,32 @@ export function Report() {
 
   const clientName = (id: number) => names.get(id) ?? `Client ${id}`
 
+  // Clients that have delivered content, for the filter; the rows of the chosen one (or all).
+  const clientOptions = useMemo(
+    () => [...new Set((rows ?? []).map((r) => r.client_id))].map((id) => ({ id, name: clientName(id) })).sort((a, b) => a.name.localeCompare(b.name)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rows, names],
+  )
+  const shown = useMemo(() => (rows ?? []).filter((r) => client === '' || r.client_id === client), [rows, client])
+
   const weeks = useMemo(() => {
     const byWeek = new Map<string, Row[]>()
-    for (const r of rows ?? []) {
+    for (const r of shown) {
       const key = monday(r.delivery_date!).toISOString().slice(0, 10)
       byWeek.set(key, [...(byWeek.get(key) ?? []), r])
     }
     return [...byWeek.entries()]
       .sort((a, b) => b[0].localeCompare(a[0]))
       .map(([key, rs]): Week => ({ start: new Date(key + 'T00:00:00Z'), rows: rs }))
-  }, [rows])
+  }, [shown])
 
   const inRange = useMemo(
     () =>
-      (rows ?? []).filter((r) => {
+      shown.filter((r) => {
         const d = r.delivery_date!.slice(0, 10)
         return !(from && d < from) && !(to && d > to)
       }),
-    [rows, from, to],
+    [shown, from, to],
   )
 
   /** Excel of exactly the From / To table shown (same columns, Total row last). */
@@ -85,7 +94,7 @@ export function Report() {
       Platform: 'Skill Assist',
     }))
     out.push({ Client: 'Total', ...Object.fromEntries(types.map((t) => [t, all.get(t) ?? 0])), Total: inRange.length, Platform: '' })
-    downloadXlsx(`skill-assist-report-${from || 'start'}-to-${to || new Date().toISOString().slice(0, 10)}.xlsx`, [
+    downloadXlsx(`skill-assist-report-${client === '' ? '' : clientName(client).replace(/[^\w-]+/g, '_') + '-'}${from || 'start'}-to-${to || new Date().toISOString().slice(0, 10)}.xlsx`, [
       { name: 'Report', rows: out },
     ])
   }
@@ -107,6 +116,17 @@ export function Report() {
       <section className="stack">
         <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
           <label>
+            Client{' '}
+            <select value={client} onChange={(e) => setClient(e.target.value ? Number(e.target.value) : '')}>
+              <option value="">All clients</option>
+              {clientOptions.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
             From <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
           </label>
           <label>
@@ -120,6 +140,7 @@ export function Report() {
           </button>
         </div>
         <h3>
+          {client !== '' && `${clientName(client)} · `}
           {rangeLabel} <span className="muted small">· {inRange.length} total</span>
         </h3>
         {inRange.length ? (
