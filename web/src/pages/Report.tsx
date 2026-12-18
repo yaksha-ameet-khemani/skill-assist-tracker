@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Message } from '../components/common'
+import { downloadXlsx } from '../lib/excel'
 import { fetchAll, must, supabase } from '../lib/supabase'
 
 /**
@@ -74,6 +75,21 @@ export function Report() {
     [rows, from, to],
   )
 
+  /** Excel of exactly the From / To table shown (same columns, Total row last). */
+  function exportExcel() {
+    const { types, sorted, all } = summarize(inRange, clientName, typeOrder)
+    const out: Record<string, unknown>[] = sorted.map((l) => ({
+      Client: l.name,
+      ...Object.fromEntries(types.map((t) => [t, l.byType.get(t) ?? 0])),
+      Total: l.total,
+      Platform: 'Skill Assist',
+    }))
+    out.push({ Client: 'Total', ...Object.fromEntries(types.map((t) => [t, all.get(t) ?? 0])), Total: inRange.length, Platform: '' })
+    downloadXlsx(`skill-assist-report-${from || 'start'}-to-${to || new Date().toISOString().slice(0, 10)}.xlsx`, [
+      { name: 'Report', rows: out },
+    ])
+  }
+
   const rangeLabel =
     from || to
       ? `${from ? fmt(new Date(from + 'T00:00:00Z'), true) : 'Start'} – ${to ? fmt(new Date(to + 'T00:00:00Z'), true) : 'today'}`
@@ -99,6 +115,9 @@ export function Report() {
           {(from || to) && (
             <button onClick={() => { setFrom(''); setTo('') }}>From the start</button>
           )}
+          <button onClick={exportExcel} disabled={!inRange.length}>
+            Export to Excel
+          </button>
         </div>
         <h3>
           {rangeLabel} <span className="muted small">· {inRange.length} total</span>
@@ -128,7 +147,8 @@ export function Report() {
 }
 
 /** Client | one column per type present | Total | Platform, biggest client first, with a Total row. */
-function ClientTable({ rows, clientName, typeOrder }: { rows: Row[]; clientName: (id: number) => string; typeOrder: string[] }) {
+/** Per-client counts by type: the types present (tracker order), clients biggest first, and the column totals. */
+function summarize(rows: Row[], clientName: (id: number) => string, typeOrder: string[]) {
   const lines = new Map<string, Line>()
   const all = new Map<string, number>()
   for (const r of rows) {
@@ -142,6 +162,11 @@ function ClientTable({ rows, clientName, typeOrder }: { rows: Row[]; clientName:
   const rank = (t: string) => (typeOrder.indexOf(t) + 1 || 999)
   const types = [...all.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
   const sorted = [...lines.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name))
+  return { types, sorted, all }
+}
+
+function ClientTable({ rows, clientName, typeOrder }: { rows: Row[]; clientName: (id: number) => string; typeOrder: string[] }) {
+  const { types, sorted, all } = summarize(rows, clientName, typeOrder)
   const num = { textAlign: 'right' as const }
 
   return (
