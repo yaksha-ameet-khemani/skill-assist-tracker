@@ -4,6 +4,7 @@ import { cellRef, Message } from '../components/common'
 import { useColumnWidths } from '../components/columns'
 import { EditContent } from '../components/EditContent'
 import { BulkUpload } from '../components/BulkUpload'
+import { DownloadClient } from '../components/ClientUpdate'
 import { GROUP_KEY, SUBTOPIC_KEY } from '../lib/similar'
 import { fetchAll, must, supabase, type ContentRow, type LinkedTopic } from '../lib/supabase'
 
@@ -236,6 +237,8 @@ export function Tracker() {
   const [editing, setEditing] = useState<ContentRow | 'new' | null>(null)
   // "Bulk Upload" popup (components/BulkUpload.tsx).
   const [bulk, setBulk] = useState(false)
+  // "Download client data" popup (components/ClientUpdate.tsx).
+  const [download, setDownload] = useState(false)
 
   // Filters live in the URL so a filtered view survives a refresh and can be shared.
   const [params, setParams] = useSearchParams()
@@ -263,12 +266,14 @@ export function Tracker() {
   }
   const anyFilter = Object.values(f).some(Boolean)
 
-  useEffect(() => {
+  const loadAll = () =>
     fetchAll<ContentRow>(() =>
       supabase.from('v_contents').select('*').order('client_name').order('track_name').order('type_order').order('id'),
     )
       .then((all) => setRows(sortRows(all)))
       .catch((e) => setError(e.message))
+  useEffect(() => {
+    loadAll()
   }, [])
 
   // Dropdown options come from what is recorded, so they never offer an empty choice.
@@ -363,6 +368,9 @@ export function Tracker() {
           <p className="muted">Each piece of content we created and the TOC topics it is based on.</p>
         </div>
         <div className="form-row">
+          <button onClick={() => setDownload(true)} title="Every item of one client in one Excel, to fix and upload back">
+            Download client data
+          </button>
           <Link className="button" to="/history" title="Every add, bulk upload, edit and delete; undo an upload">
             History
           </Link>
@@ -530,10 +538,13 @@ export function Tracker() {
       )}
 
       {open && <TopicsPanel content={open} onClose={() => setOpen(null)} />}
+      {download && <DownloadClient initial={f.client} onClose={() => setDownload(false)} />}
       {bulk && (
         <BulkUpload
           onClose={() => setBulk(false)}
           onSaved={async (ids) => {
+            // Client update: anything may have changed, so everything is read again.
+            if (!ids.length) return loadAll()
             // Re-read the new items (track, CSM and topics come from the view).
             const fresh: ContentRow[] = must(await supabase.from('v_contents').select('*').in('id', ids))
             setRows((all) => all && sortRows([...all.filter((x) => !ids.includes(x.id)), ...fresh]))
